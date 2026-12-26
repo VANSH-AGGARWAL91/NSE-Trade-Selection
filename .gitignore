@@ -1,0 +1,10 @@
+.venv/
+.env
+store/
+reports_out/
+intraday_screener/logs/
+__pycache__/
+.pytest_cache/
+market_activity/cache/
+*.log
+.streamlit/secrets.toml

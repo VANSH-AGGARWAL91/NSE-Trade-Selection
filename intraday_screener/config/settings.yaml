@@ -1,0 +1,46 @@
+# Every number here is a starting hypothesis from docs/02-methodology-proposal.md
+paths: {store: store, reports: reports_out}
+data:
+  provider: upstox
+  min_seconds_between_requests: 1.0     # 1800 per 30 min, below the 2000 limit
+  minute_history_start: "2022-01-01"
+  daily_history_start: "2021-01-01"
+  max_staleness_seconds: 180
+  live_seconds_between_requests: 0.14   # about 430 a minute, below the 500 limit
+universe:
+  min_median_traded_value_cr: 25
+  min_median_volume: 0                  # off: traded value covers it
+  min_price: 50
+  min_atr_pct: 1.5
+  max_atr_pct: 8.0
+  max_spread_pct: 0.15                  # live only
+  min_price_band_pct: 10                # band must be ABOVE this, or none
+  min_history_sessions: 60
+session: {open: "09:15", outcome_end: "15:10", decision: "09:30", alternatives: ["09:20", "09:45"], recheck: ["09:45", "10:15"]}
+features: {rvol_days: 14, atr_days: 14, beta_days: 60, corr_days: 60}
+score:
+  movement: {rvol: 0.40, range_forecast: 0.30, expansion: 0.30}
+  direction: {opening_drive: 0.40, residual_strength: 0.30, alignment: 0.15, daily_trend: 0.15}
+selection:
+  max_picks: 2
+  max_correlation: 0.6
+  min_movement: 0.70                    # quality floor: top third for expected movement
+  min_rvol: 1.5                         # and at least 1.5 times normal volume
+  counter_trend_extra_direction: 0.10
+outcome: {target_atr: 0.5, stop_atr: 0.25}
+costs:
+  position_rupees: 100000
+  sensitivity_rupees: [50000]
+  brokerage_flat: 20
+  brokerage_pct: 0.1
+  stt_sell_pct: 0.025
+  exchange_pct: 0.00307
+  stamp_buy_pct: 0.003
+  sebi_pct: 0.0001
+  gst_pct: 18
+  slippage_pct_per_side: 0.03           # spread plus slippage, an estimate
+backtest:
+  first_test: "2023-07-01"
+  holdout_start: "2026-01-01"
+  bootstrap: 2000
+  seed: 7
