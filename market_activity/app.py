@@ -8,6 +8,7 @@ import streamlit as st
 from plotly.subplots import make_subplots
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from intraday_screener.data.provider import ProviderError  # noqa: E402
 from market_activity import data  # noqa: E402
 
 st.set_page_config("Market activity", layout="wide")
@@ -16,9 +17,10 @@ BLUE, RED, ORANGE, GREY, GRID, PAPER = (("#338ced", "#eb6263", "#e76624", "#9c9c
                                         ("#257de0", "#ec4647", "#f47230", "#666666", "#e6e6e6", "#ffffff"))
 MARKET, STOCK, TIMES = "Whole market", "One stock", "Busiest times of day"
 store = data.get_store()
+online = data.is_online(store)
 
 
-@st.cache_resource(show_spinner="Preparing the data. The first time takes about a minute.")
+@st.cache_resource(max_entries=1, show_spinner="Preparing the data. The first time each day takes a minute or two.")
 def load_daily(sig):
     return data.daily_table(store)
 
@@ -59,11 +61,16 @@ def clicked_row():
 
 
 sig = data.signature(store)
-daily = load_daily(sig)
+try:
+    daily = load_daily(sig)
+except ProviderError as exc:
+    st.error(f"Could not download prices from Upstox. Try again in a few minutes. Details: {exc}")
+    st.stop()
 dates = sorted(daily["date"].unique())
 
 st.title("Market activity")
-st.caption(f"NSE prices from Upstox, stored on this computer up to {dates[-1]:%d %b %Y}. This is history, not live prices, and not advice to buy or sell.")
+where = "for the 500 most traded stocks," if online else "stored on this computer"
+st.caption(f"NSE prices from Upstox, {where} up to {dates[-1]:%d %b %Y}. This is history, not live prices, and not advice to buy or sell.")
 st.session_state.setdefault("view", MARKET)
 left, right = st.columns([2, 1], vertical_alignment="bottom")
 view = left.segmented_control("What do you want to look at?", [MARKET, STOCK, TIMES], key="view", required=True)
@@ -170,9 +177,14 @@ if view == STOCK:
     c[3].metric("Money traded", f"₹{r['value_cr']:,.1f} cr")
 
     st.subheader(f"Minute by minute on {day:%d %b %Y}")
-    x = load_intraday(key, day, sig)
+    try:
+        x = load_intraday(key, day, sig)
+    except ProviderError as exc:
+        st.warning(f"Could not download the 1-minute prices. Try again in a few minutes. Details: {exc}")
+        x = data.pd.DataFrame()
     if x.empty:
-        st.info("No 1-minute data for this stock on this day. It is stored only for months when the stock traded enough. The daily chart below still works.")
+        st.info("No 1-minute data for this stock on this day. The daily chart below still works." + (
+            "" if online else " It is stored only for months when the stock traded enough."))
     else:
         style = st.radio("Price as", ["Line", "Candles"], horizontal=True)
         st.caption("Top: price in 5-minute steps. The orange line is the average price paid so far that day (VWAP). "
@@ -217,7 +229,14 @@ if view == TIMES:
         st.stop()
     n = st.segmented_control("Months of 1-minute data to use", [1, 3, 6, 12], default=3, required=True, format_func=lambda k: f"{k} month{'s' * (k > 1)}")
     use = tuple(data.last_months(months, n))
-    p, days = load_pattern(key, use, sig)
+    try:
+        p, days = load_pattern(key, use, sig)
+    except ProviderError as exc:
+        st.error(f"Could not download this stock's 1-minute prices. Try again in a few minutes. Details: {exc}")
+        st.stop()
+    if not days:
+        st.info("No 1-minute data for this stock in these months.")
+        st.stop()
     top, quiet = p["share"].idxmax(), p["share"].idxmin()
     st.markdown(f"#### {symbol} is usually busiest in the 15 minutes from {top}, with {p['share'].max():.0f}% of the day's shares. "
                 f"It is quietest from {quiet}.")

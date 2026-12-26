@@ -17,3 +17,14 @@ An interactive view of the stored NSE data. It only reads `store/`; it never cha
 To add newer days, run `.venv\Scripts\python -m intraday_screener prepare` from the main folder, then refresh the page.
 
 `data.py` does the sums, `app.py` draws the page, and `cache/` can be deleted safely (it is rebuilt).
+
+## Online version (Streamlit Community Cloud)
+
+When the price files are missing, the app downloads its own: about 18 months of daily candles for the 500 most traded
+stocks in `stocks.csv`, and 1-minute candles when you open a stock (last 12 months). This needs no token, so **never put
+the Upstox token in Streamlit's secrets for this app**. The first visit each day takes a minute or two.
+
+Deploy at share.streamlit.io with repository `VANSH-AGGARWAL91/NSE-Trade-Selection`, branch `main`, main file
+`market_activity/app.py`, Python 3.12. Keep the app **private**: Upstox data may not be shown to others.
+
+To try this mode on your PC: `$env:MARKET_ACTIVITY_ONLINE = "1"`, then run the app.

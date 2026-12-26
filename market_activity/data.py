@@ -1,4 +1,5 @@
-"""Reads the stored candles (never changes them) and works out how active each stock was."""
+"""Reads the candles and works out how active each stock was."""
+import os
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from pathlib import Path
@@ -7,7 +8,9 @@ import numpy as np
 import pandas as pd
 
 from intraday_screener import config
+from intraday_screener.data.provider import ProviderError
 from intraday_screener.data.store import Store
+from market_activity.online import OnlineStore
 
 CACHE = Path(__file__).parent / "cache" / "daily.parquet"
 NIFTY = "NSE_INDEX|Nifty 50"
@@ -16,11 +19,21 @@ USUAL_DAYS = 20
 
 
 def get_store() -> Store:
-    return Store(config.load()["paths"]["store"])
+    """The files on this PC, or an online store that downloads what it needs."""
+    root = config.ROOT / "store"
+    if os.getenv("MARKET_ACTIVITY_ONLINE") or not (root / "reference.parquet").exists():
+        return OnlineStore()
+    return Store(root)
+
+
+def is_online(store) -> bool:
+    return getattr(store, "online", False)
 
 
 def signature(store) -> float:
-    """Changes whenever a daily file or the stock list is updated."""
+    """Changes whenever a daily file or the stock list is updated. Online, it changes once a day."""
+    if is_online(store):
+        return store.today.toordinal()
     return max(p.stat().st_mtime for p in [*(store.root / "daily").glob("*.parquet"), store.root / "reference.parquet"])
 
 
@@ -35,12 +48,23 @@ def add_activity(d: pd.DataFrame) -> pd.DataFrame:
 
 def daily_table(store) -> pd.DataFrame:
     """All stocks in one table. Built once, then again only when the stored data changes."""
+    if is_online(store):
+        store.fetch_daily()
+        return combine(store, store.reference())
     if CACHE.exists() and CACHE.stat().st_mtime > signature(store):
         return pd.read_parquet(CACHE)
-    ref = pd.read_parquet(store.root / "reference.parquet")
+    out = combine(store, pd.read_parquet(store.root / "reference.parquet"))
+    CACHE.parent.mkdir(exist_ok=True)
+    out.to_parquet(CACHE)
+    return out
 
+
+def combine(store, ref: pd.DataFrame) -> pd.DataFrame:
     def one(r):
-        d = store.load(r.key, "daily")
+        try:
+            d = store.load(r.key, "daily")
+        except ProviderError:       # online only: this stock could not be downloaded
+            return None
         return None if d.empty else add_activity(d).assign(key=r.key, symbol=r.symbol, name=r.name_, sector=r.sector)
     with ThreadPoolExecutor(8) as pool:
         parts = [x for x in pool.map(one, ref.rename(columns={"name": "name_"}).itertuples()) if x is not None]
@@ -48,8 +72,6 @@ def daily_table(store) -> pd.DataFrame:
     out["date"] = out.pop("ts").dt.date
     for c in ("key", "symbol", "name", "sector"):
         out[c] = out[c].astype("category")
-    CACHE.parent.mkdir(exist_ok=True)
-    out.to_parquet(CACHE)
     return out
 
 
@@ -66,13 +88,15 @@ def by_sector(day: pd.DataFrame, min_stocks=4) -> pd.DataFrame:
 
 
 def minute_months(store, key) -> list[str]:
+    if is_online(store):
+        return store.months()
     name = store.path(key, "1min", "x").name
     return sorted(p.name for p in (store.root / "1min").iterdir() if (p / name).exists())
 
 
 def minutes_for(store, key, months) -> pd.DataFrame:
     """1-minute candles inside normal market hours."""
-    parts = [store.load(key, "1min", m) for m in months if store.path(key, "1min", m).exists()]
+    parts = [d for d in (store.load(key, "1min", m) for m in months) if not d.empty]
     if not parts:
         return pd.DataFrame(columns=["ts", "open", "high", "low", "close", "volume", "date", "minute"])
     d = pd.concat(parts, ignore_index=True)

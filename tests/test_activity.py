@@ -46,3 +46,19 @@ def test_views_open(view):
     at.session_state["view"] = view
     at.run()
     assert not at.exception and at.title[0].value == "Market activity"
+
+
+def test_online_store_downloads_once_and_needs_no_token(tmp_path):
+    from market_activity.online import OnlineStore
+
+    class Fake:
+        calls = 0
+
+        def candles(self, key, unit, interval, start, end):
+            self.calls += 1
+            return candles([100] * 5).assign(ts=pd.date_range("2025-01-01", periods=5, tz="Asia/Kolkata"))[
+                ["ts", "open", "high", "low", "close", "volume"]]
+    s = OnlineStore(Fake(), tmp_path)
+    assert len(s.load("NSE_EQ|X", "daily")) == 5 and len(s.load("NSE_EQ|X", "daily")) == 5
+    assert s.provider.calls == 1 and len(s.months()) == 12 and len(s.reference()) == 500
+    assert OnlineStore(root=tmp_path).provider.token is None
