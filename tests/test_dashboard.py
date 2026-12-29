@@ -38,4 +38,5 @@ def test_dashboard_shows_picks_and_backtest(monkeypatch, world, tmp_path):  # no
     finally:
         (st.root / "results.json").unlink()
     assert "S7" in [s.value for s in at.subheader]
+    assert any("Not today's selection" in e.value and "13 June 2025" in e.value for e in at.error)
     assert any("Walk-forward test" in c.value for c in at.caption)

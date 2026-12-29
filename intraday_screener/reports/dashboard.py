@@ -47,7 +47,12 @@ with today:
     else:
         choice = st.selectbox("Report", files, format_func=lambda p: p.stem.replace("_", "  "))
         r = json.loads(choice.read_text(encoding="utf-8"))
-        v = r["validation"]
+        v, now = r["validation"], pd.Timestamp.now(tz="Asia/Kolkata")
+        when = f"{pd.Timestamp(r['date']):%A %d %B %Y}, using prices up to {r['decision']}"
+        if r["date"] == str(now.date()) and r["mode"] == "LIVE":
+            st.success(f"**Today's selection:** {when}." + (" The market has now closed." if now.hour * 60 + now.minute >= 930 else ""))
+        else:
+            st.error(f"**Not today's selection.** This is for {when}. For today's, run `today_picks.bat` after 09:30 on a trading day.")
         (st.success if v["direction_passes"] else st.warning)(f"Validation: {v['text']}")
         if r["mode"] == "REPLAY":
             st.info("This is a replay of a past date, not a live scan.")

@@ -76,6 +76,8 @@ def run(cfg, store, provider, decision: str, day=None) -> dict:
     if not replay:
         if at.hour * 60 + at.minute < t:
             raise DataProblem(f"It is before {decision} IST. The scan needs completed candles up to that time.")
+        if at.hour * 60 + at.minute >= 930:
+            raise DataProblem("The market closed at 15:30, so there is nothing to select today. Run the scan after 09:30 on the next trading day.")
         gap = len(pd.bdate_range(last, day)) - 2
         if gap >= 3:
             raise DataProblem(f"Daily data stops at {last}. Run: prepare")

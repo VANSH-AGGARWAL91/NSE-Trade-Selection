@@ -76,6 +76,15 @@ def test_closed_market_gives_no_selection(world):
         scan.run(cfg, st, None, "09:30", pd.Timestamp("2025-06-14").date())
 
 
+@pytest.mark.parametrize("clock, message", [("09:20", "before 09:30"), ("15:30", "market closed at 15:30"), ("23:00", "market closed at 15:30")])
+def test_live_scan_only_runs_during_the_session(world, monkeypatch, clock, message):
+    cfg, st = world
+    at = pd.Timestamp(f"2025-06-16 {clock}", tz="Asia/Kolkata")
+    monkeypatch.setattr(pd.Timestamp, "now", classmethod(lambda cls, tz=None: at))
+    with pytest.raises(scan.DataProblem, match=message):
+        scan.run(cfg, st, None, "09:30")
+
+
 def test_quiet_day_returns_no_trade_candidates(world):
     cfg, st = world
     r = scan.run(cfg, st, None, "09:30", DAYS[-2].date())

@@ -32,6 +32,9 @@ and refresh `sec_list.csv` about once a week:
 | 09:45, 10:15 | `recheck --at 09:45` | Still valid, weakened or invalidated |
 | After 18:00 | `prepare` | Updates candles and scores past picks |
 
+Or double-click, from the project folder: `today_picks.bat` after 09:30 (runs the scan and opens today's picks) and `evening_update.bat` after 18:00.
+The market activity app shows history only. It never shows today's picks.
+
 Automate with `powershell -ExecutionPolicy Bypass -File schedule_tasks.ps1`.
 Dashboard: `.venv\Scripts\python -m streamlit run intraday_screener\reports\dashboard.py`
 
