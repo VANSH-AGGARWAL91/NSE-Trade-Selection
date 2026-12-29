@@ -63,7 +63,8 @@ def cmd_backtest(args):
 
 
 def cmd_prepare(args):
-    """Evening update: refreshes lists, daily candles and recent minutes, then scores past picks."""
+    """Refreshes lists, daily candles and recent minutes, then scores past picks.
+    Upstox had not published a day's history by 23:37 the same day, so an evening run can miss that day."""
     import pandas as pd
     from .backtesting import panel
     from .data import download, universe
@@ -75,10 +76,12 @@ def cmd_prepare(args):
     end = now.date() if now.hour >= 18 else now.date() - timedelta(days=1)
     start = date.fromisoformat(cfg["data"]["daily_history_start"])
     keys = ref["key"].tolist()
+    if args.quick:          # about 5 minutes: only stocks near or above the traded-value limit, at the live pace
+        up.min_interval = cfg["data"]["live_seconds_between_requests"]
     if not args.full:       # stocks far too small to qualify are refreshed only with --full
         def active(key):
             d = store.load(key, "daily").tail(30)
-            return len(d) < 30 or (d["close"] * d["volume"]).median() / 1e7 >= cfg["universe"]["min_median_traded_value_cr"] / 5
+            return len(d) < 30 or (d["close"] * d["volume"]).median() / 1e7 >= cfg["universe"]["min_median_traded_value_cr"] * (.6 if args.quick else .2)
         keys = [k for k in keys if active(k)]
     download.daily(up, store, download.index_keys(download.INDICES + download.SECTOR_INDICES) + keys, start, end, refresh=True)
     daily = panel.daily_table(store, ref, cfg)
@@ -124,6 +127,29 @@ def cmd_scan(args):
     print(daily.markdown(r), f"\nSaved to {path}")
 
 
+def cmd_today(args):
+    """One step for the morning: fetch the last session if it is missing, wait for the decision time, then scan."""
+    import time
+    import pandas as pd
+    from .backtesting import panel
+    from .indicators.intraday import minutes
+    cfg, store, _ = context()
+    now = pd.Timestamp.now(tz="Asia/Kolkata")
+    if now.day_of_week >= 5 or now.hour * 60 + now.minute >= 930:
+        print("NO SELECTION: The market is closed. Run this on a trading day, from 09:16.")
+        return 2
+    last, previous = store.load(panel.NIFTY, "daily")["ts"].max().date(), (now - pd.offsets.BDay(1)).date()
+    if last < previous:
+        print(f"Stored data ends on {last}. Fetching up to {previous}, about 5 minutes...", flush=True)
+        cmd_prepare(argparse.Namespace(full=False, quick=True))
+    start = now.normalize() + pd.Timedelta(minutes=minutes(cfg["session"]["decision"]), seconds=8)
+    wait = (start - pd.Timestamp.now(tz="Asia/Kolkata")).total_seconds()
+    if wait > 0:
+        print(f"Waiting until {start:%H:%M:%S} for the first 15 minutes of trading. Keep this window open.", flush=True)
+        time.sleep(wait)
+    return cmd_scan(argparse.Namespace(at=None, replay=None))
+
+
 def cmd_recheck(args):
     from .stock_scanner import scan
     cfg, store, up = context()
@@ -155,11 +181,13 @@ def main(argv=None):
     s = sub.add_parser("backtest", help="walk-forward validation on the panel")
     s.add_argument("--no-ml", action="store_true")
     s.set_defaults(func=cmd_backtest)
-    s = sub.add_parser("prepare", help="evening update, run after 18:00 or before the open")
+    s = sub.add_parser("prepare", help="full update of stored prices, best before the open")
     s.add_argument("--full", action="store_true", help="refresh every stock, not just active ones")
+    s.add_argument("--quick", action="store_true", help="only stocks that could qualify, about 5 minutes")
     s.set_defaults(func=cmd_prepare)
     sub.add_parser("sectors", help="fetch sectors from Upstox (once; needs the token)").set_defaults(func=cmd_sectors)
     sub.add_parser("premarket", help="global cues and watchlist").set_defaults(func=cmd_premarket)
+    sub.add_parser("today", help="fetch what is missing, wait for 09:30, then scan").set_defaults(func=cmd_today)
     s = sub.add_parser("scan", help="today's top two")
     s.add_argument("--at", help="decision time, for example 09:30")
     s.add_argument("--replay", help="past date YYYY-MM-DD, from stored candles")

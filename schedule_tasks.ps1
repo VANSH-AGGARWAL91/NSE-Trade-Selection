@@ -5,14 +5,13 @@ $root = $PSScriptRoot
 $py = Join-Path $root '.venv\Scripts\python.exe'
 $jobs = @(
     @{n='1 Premarket'; t='09:09'; a='premarket'},
-    @{n='2 Scan 0930'; t='09:30'; a='scan --at 09:30'},
+    @{n='2 Scan 0930'; t='09:16'; a='today'},
     @{n='3 Recheck 0945'; t='09:46'; a='recheck --at 09:45'},
     @{n='4 Recheck 1015'; t='10:16'; a='recheck --at 10:15'},
-    @{n='5 Prepare'; t='18:30'; a='prepare'})
+    @{n='5 Prepare'; t='10:00'; a='prepare'; d='Saturday'})
 foreach ($j in $jobs) {
     $action = New-ScheduledTaskAction -Execute $py -Argument "-m intraday_screener $($j.a)" -WorkingDirectory $root
-    $trigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday,Tuesday,Wednesday,Thursday,Friday -At $j.t
-    if ($j.n -eq '2 Scan 0930') { $trigger.StartBoundary = $trigger.StartBoundary -replace '09:30:00','09:30:08' }
+    $trigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek $(if ($j.d) { $j.d } else { 'Monday','Tuesday','Wednesday','Thursday','Friday' }) -At $j.t
     Register-ScheduledTask -TaskPath '\IntradayScreener\' -TaskName $j.n -Action $action -Trigger $trigger -Force | Out-Null
     Write-Output "Scheduled: $($j.n) at $($j.t)"
 }

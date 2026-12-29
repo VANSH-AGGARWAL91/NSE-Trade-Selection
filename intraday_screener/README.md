@@ -28,11 +28,12 @@ and refresh `sec_list.csv` about once a week:
 | When | Command (after `.venv\Scripts\python -m intraday_screener`) | What it does |
 |---|---|---|
 | 09:09 | `premarket` | Global cues and watchlist (hypothesis only) |
-| 09:30 | `scan` | Top two, saved in `reports_out\` |
+| 09:16 | `today` | Fetches the last session if missing, waits for 09:30, then picks the top two, saved in `reports_out\` |
 | 09:45, 10:15 | `recheck --at 09:45` | Still valid, weakened or invalidated |
-| After 18:00 | `prepare` | Updates candles and scores past picks |
+| Weekend | `prepare` | Updates every active stock (about 25 minutes) |
 
-Or double-click, from the project folder: `today_picks.bat` after 09:30 (runs the scan and opens today's picks) and `evening_update.bat` after 18:00.
+Or double-click `today_picks.bat` in the project folder from 09:16: it runs `today` and opens the picks.
+Upstox does not publish a day's history that same evening (checked at 23:37), so an evening update would miss that day. `today` fetches it in the morning.
 The market activity app shows history only. It never shows today's picks.
 
 Automate with `powershell -ExecutionPolicy Bypass -File schedule_tasks.ps1`.
