@@ -39,6 +39,15 @@ The market activity app shows history only. It never shows today's picks.
 Automate with `powershell -ExecutionPolicy Bypass -File schedule_tasks.ps1`.
 Dashboard: `.venv\Scripts\python -m streamlit run intraday_screener\reports\dashboard.py`
 
+## Picks on Telegram (optional)
+
+1. In Telegram, open **@BotFather**, send `/newbot` and follow the steps. It gives you a bot token.
+2. Put it in `.env` as `TELEGRAM_BOT_TOKEN=...`. Never share it.
+3. Open your new bot, press **Start** and send `hi`.
+4. Run `.venv\Scripts\python -m intraday_screener telegram`. It finds your chat and sends a test message.
+
+`today` then sends the picks, or says that there are none or that the run failed. Keep the bot to yourself: Upstox data may not be shared.
+
 ## Backtest
 
 ```powershell

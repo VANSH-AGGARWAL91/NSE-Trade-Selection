@@ -114,7 +114,7 @@ def cmd_premarket(args):
 
 
 def cmd_scan(args):
-    from .reports import daily
+    from .reports import daily, telegram
     from .stock_scanner import scan
     cfg, store, up = context()
     up.min_interval = cfg["data"]["live_seconds_between_requests"]
@@ -122,12 +122,34 @@ def cmd_scan(args):
         r = scan.run(cfg, store, up, args.at or cfg["session"]["decision"], args.replay and date.fromisoformat(args.replay))
     except scan.DataProblem as exc:
         print(f"NO SELECTION: {exc}")
+        if getattr(args, "telegram", False):
+            telegram.send(f"NO SELECTION today: {exc}")
         return 2
     path = daily.save(r, cfg["paths"]["reports"])
     print(daily.markdown(r), f"\nSaved to {path}")
+    if getattr(args, "telegram", False):
+        print("Sent to Telegram." if telegram.send(telegram.message(r)) else "Not sent to Telegram: not set up, or it failed. See the README.")
+
+
+def cmd_telegram(args):
+    from .reports import telegram
+    try:
+        print(f"Connected to {telegram.connect(args.chat)}. Check Telegram for the test message.")
+    except telegram.TelegramError as exc:
+        print(f"NOT CONNECTED: {exc}")
+        return 2
 
 
 def cmd_today(args):
+    from .reports import telegram
+    try:
+        return _today(args)
+    except Exception as exc:        # tell the phone too, so silence never looks like a quiet day
+        telegram.send(f"Today's stock selection FAILED ({type(exc).__name__}). Look at the window on your PC.")
+        raise
+
+
+def _today(args):
     """One step for the morning: fetch the last session if it is missing, wait for the decision time, then scan."""
     import time
     import pandas as pd
@@ -147,7 +169,7 @@ def cmd_today(args):
     if wait > 0:
         print(f"Waiting until {start:%H:%M:%S} for the first 15 minutes of trading. Keep this window open.", flush=True)
         time.sleep(wait)
-    return cmd_scan(argparse.Namespace(at=None, replay=None))
+    return cmd_scan(argparse.Namespace(at=None, replay=None, telegram=True))
 
 
 def cmd_recheck(args):
@@ -192,6 +214,9 @@ def main(argv=None):
     s.add_argument("--at", help="decision time, for example 09:30")
     s.add_argument("--replay", help="past date YYYY-MM-DD, from stored candles")
     s.set_defaults(func=cmd_scan)
+    s = sub.add_parser("telegram", help="connect your Telegram bot and send a test message")
+    s.add_argument("--chat", help="your chat number, if several people have messaged the bot")
+    s.set_defaults(func=cmd_telegram)
     s = sub.add_parser("recheck", help="are today's picks still valid?")
     s.add_argument("--at", required=True)
     s.set_defaults(func=cmd_recheck)
