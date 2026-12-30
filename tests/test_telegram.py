@@ -8,7 +8,7 @@ from intraday_screener.reports import telegram as tg
 
 PICK = {"symbol": "ABC", "price": 51.6, "bias": "Bearish", "score": 90.2, "rvol": 2.95, "atr_pct": 4.07, "risks": ["Large gap"], "news": [],
         "levels": {"Opening range low": 51.2, "Opening range high": 53.9}}
-REPORT = {"date": "2026-12-30", "decision": "09:30", "nifty": {"move_pct": -.28}, "warnings": [], "picks": [PICK],
+REPORT = {"date": "2026-12-30", "decision": "09:30", "created_at": "2026-12-30T09:30:08+05:30", "nifty": {"move_pct": -.28}, "warnings": [], "picks": [PICK],
           "validation": {"direction_passes": False, "text": "Direction is UNPROVEN"}}
 
 
@@ -27,6 +27,8 @@ def test_message_has_picks_and_caveats():
     for part in ("2026-12-30", "ABC at Rs 51.6", "Bearish (unproven)", "UNPROVEN", "not an order"):
         assert part in text
     assert "NO TRADE CANDIDATES" in tg.message({**REPORT, "picks": []})
+    assert "LATE" not in text
+    assert "LATE: this ran at 13:05" in tg.message({**REPORT, "created_at": "2026-12-30T13:05:00+05:30"})
 
 
 def test_send_failure_is_quiet_and_never_shows_the_token(monkeypatch, caplog):

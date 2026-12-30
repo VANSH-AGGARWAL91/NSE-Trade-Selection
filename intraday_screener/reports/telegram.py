@@ -6,6 +6,7 @@ import requests
 from dotenv import load_dotenv, set_key
 
 from .. import config
+from ..indicators.intraday import minutes
 
 log = logging.getLogger("telegram")
 ENV = config.ROOT / ".env"
@@ -50,6 +51,9 @@ def send(text: str) -> bool:
 def message(r: dict) -> str:
     proven = r["validation"]["direction_passes"]
     out = [f"Stock selection for {r['date']}", f"Prices as of {r['decision']}. NIFTY {r['nifty']['move_pct']:+.2f}% since open."]
+    sent = r["created_at"][11:16]
+    if minutes(sent) - minutes(r["decision"]) > 15:
+        out.append(f"LATE: this ran at {sent}. Prices have moved since {r['decision']}, so check the current ones.")
     if not r["picks"]:
         out += ["", "NO TRADE CANDIDATES. No stock passed every check today."]
     for k, p in enumerate(r["picks"], 1):

@@ -140,8 +140,17 @@ def cmd_telegram(args):
         return 2
 
 
+def keep_awake():
+    """Windows may go back to sleep minutes after a scheduled wake-up. Lasts until this program ends."""
+    import sys
+    if sys.platform == "win32":
+        import ctypes
+        ctypes.windll.kernel32.SetThreadExecutionState(0x80000001)  # ES_CONTINUOUS | ES_SYSTEM_REQUIRED
+
+
 def cmd_today(args):
     from .reports import telegram
+    keep_awake()
     try:
         return _today(args)
     except Exception as exc:        # tell the phone too, so silence never looks like a quiet day

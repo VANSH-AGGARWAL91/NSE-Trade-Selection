@@ -36,7 +36,10 @@ Or double-click `today_picks.bat` in the project folder from 09:16: it runs `tod
 Upstox does not publish a day's history that same evening (checked at 23:37), so an evening update would miss that day. `today` fetches it in the morning.
 The market activity app shows history only. It never shows today's picks.
 
-Automate with `powershell -ExecutionPolicy Bypass -File schedule_tasks.ps1`.
+**To run it by itself**, run `powershell -ExecutionPolicy Bypass -File schedule_tasks.ps1` once. It schedules `today` on weekdays at 09:16
+and `prepare` on Saturdays at 10:00. Keep the PC on, or asleep and plugged in, and signed in. A missed run starts when the PC is available again,
+and the Telegram message says so if it is late. The command to remove the schedule is at the top of that file.
+
 Dashboard: `.venv\Scripts\python -m streamlit run intraday_screener\reports\dashboard.py`
 
 ## Picks on Telegram (optional)
